@@ -1,0 +1,156 @@
+name: Build Signed Offline Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed Release Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android API 36 & accept licenses
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Build web bundle for Android
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        env:
+          CI: 'true'
+        run: |
+          if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ] || [ ! -f "android/settings.gradle" ]; then
+            echo "Android Gradle wrapper missing or incomplete; regenerating Capacitor Android project..."
+            mkdir -p /tmp/android_backup
+            [ -f "android/app/build.gradle" ] && cp "android/app/build.gradle" /tmp/android_backup/app_build.gradle
+            [ -f "android/app/src/main/AndroidManifest.xml" ] && cp "android/app/src/main/AndroidManifest.xml" /tmp/android_backup/AndroidManifest.xml
+            [ -f "android/app/src/main/res/values/strings.xml" ] && cp "android/app/src/main/res/values/strings.xml" /tmp/android_backup/strings.xml
+            [ -f "android/app/src/main/res/xml/file_paths.xml" ] && cp "android/app/src/main/res/xml/file_paths.xml" /tmp/android_backup/file_paths.xml
+            rm -rf android
+            npx cap add android
+            [ -f "/tmp/android_backup/app_build.gradle" ] && cp /tmp/android_backup/app_build.gradle android/app/build.gradle
+            [ -f "/tmp/android_backup/AndroidManifest.xml" ] && cp /tmp/android_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+            [ -f "/tmp/android_backup/strings.xml" ] && cp /tmp/android_backup/strings.xml android/app/src/main/res/values/strings.xml
+            [ -f "/tmp/android_backup/file_paths.xml" ] && cp /tmp/android_backup/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+            rm -rf /tmp/android_backup
+          fi
+          npx cap sync android
+
+      - name: Ensure offline-only AndroidManifest (no INTERNET) & icons
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i '/android\.permission\.INTERNET/d' "$MANIFEST"
+            sed -i 's/android:allowBackup="true"/android:allowBackup="false"/g' "$MANIFEST"
+            if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
+              sed -i 's|</manifest>|    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>|' "$MANIFEST"
+            fi
+            if ! grep -q "android.intent.action.TTS_SERVICE" "$MANIFEST"; then
+              sed -i 's|</manifest>|    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n</manifest>|' "$MANIFEST"
+            fi
+          fi
+          if [ -f "public/pwa-512x512.png" ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              [ -d "$dir" ] || continue
+              if [ -f "$dir/ic_launcher.png" ]; then
+                cp public/pwa-512x512.png "$dir/ic_launcher.png" || true
+              fi
+              if [ -f "$dir/ic_launcher_round.png" ]; then
+                cp public/pwa-512x512.png "$dir/ic_launcher_round.png" || true
+              fi
+              if [ -f "$dir/ic_launcher_foreground.png" ] && [ -f "public/pwa-maskable-512x512.png" ]; then
+                cp public/pwa-maskable-512x512.png "$dir/ic_launcher_foreground.png" || true
+              fi
+            done
+          fi
+          if [ -f "android/app/src/main/res/values/ic_launcher_background.xml" ]; then
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#015DB4/g' android/app/src/main/res/values/ic_launcher_background.xml || true
+          fi
+
+      - name: Prepare release signing keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/release-keystore.jks
+            echo "ANDROID_KEYSTORE_PATH=release-keystore.jks" >> $GITHUB_ENV
+            echo "ANDROID_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "ANDROID_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> $GITHUB_ENV
+            echo "ANDROID_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> $GITHUB_ENV
+          else
+            keytool -genkeypair -v \
+              -keystore android/app/release-keystore.jks \
+              -alias nika1g \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass Nika1GLyceum6! \
+              -keypass Nika1GLyceum6! \
+              -dname "CN=Nika 1G, OU=Lyceum 6, O=Offline Education, L=Kyiv, C=UA"
+            echo "ANDROID_KEYSTORE_PATH=release-keystore.jks" >> $GITHUB_ENV
+            echo "ANDROID_KEYSTORE_PASSWORD=Nika1GLyceum6!" >> $GITHUB_ENV
+            echo "ANDROID_KEY_ALIAS=nika1g" >> $GITHUB_ENV
+            echo "ANDROID_KEY_PASSWORD=Nika1GLyceum6!" >> $GITHUB_ENV
+          fi
+
+      - name: Build signed Release Android APK
+        run: |
+          cd android
+          if [ ! -f "./gradlew" ]; then
+            echo "ERROR: gradlew is missing in android/ directory"
+            ls -la
+            exit 1
+          fi
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare Release APK artifact
+        run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Signed release APK was not generated at $APK_PATH"
+            exit 1
+          fi
+          cp "$APK_PATH" ./Nika-1G-Lyceum6-release.apk
+          ls -lh ./Nika-1G-Lyceum6-release.apk
+
+      - name: Upload Signed Release APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: Nika-1G-Lyceum6-Release-APK
+          path: Nika-1G-Lyceum6-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release with Signed APK
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v${{ github.run_number }}-${{ github.run_attempt }}
+          name: Ніка · 1-Г Ліцей №6 (Offline Release APK v${{ github.run_number }})
+          files: Nika-1G-Lyceum6-release.apk

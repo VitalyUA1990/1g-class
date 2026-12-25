@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#015DB4" />
+  <circle cx="256" cy="186" r="88" fill="#B45309" />
+  <ellipse cx="256" cy="196" rx="72" ry="62" fill="#FEF3C7" />
+  <circle cx="228" cy="184" r="18" fill="#FFFFFF" />
+  <circle cx="284" cy="184" r="18" fill="#FFFFFF" />
+  <circle cx="228" cy="184" r="10" fill="#1E293B" />
+  <circle cx="284" cy="184" r="10" fill="#1E293B" />
+  <polygon points="256,198 244,214 268,214" fill="#F59E0B" />
+  <polygon points="184,122 256,92 328,122 256,148" fill="#FACC15" />
+  <path d="M150 250 C196 234, 232 242, 256 266 C280 242, 316 234, 362 250 L362 332 C316 316, 280 324, 256 346 C232 324, 196 316, 150 332 Z" fill="#FACC15" stroke="#92400E" stroke-width="8" stroke-linejoin="round" />
+  <path d="M166 262 C202 250, 232 256, 252 276 L252 328 C230 310, 200 304, 166 316 Z" fill="#FFFFFF" />
+  <path d="M346 262 C310 250, 280 256, 260 276 L260 328 C282 310, 312 304, 346 316 Z" fill="#FEF9C3" />
+  <rect x="148" y="346" width="216" height="86" rx="28" fill="#00448E" stroke="#FACC15" stroke-width="8" />
+  <text x="256" y="408" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-weight="800" font-size="64" fill="#FACC15">1-Г</text>
+</svg>

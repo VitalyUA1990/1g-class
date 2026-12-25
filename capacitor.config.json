@@ -1,0 +1,8 @@
+{
+  "appId": "ua.lyceum6.class1g",
+  "appName": "Ніка · 1-Г",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
